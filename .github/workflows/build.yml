@@ -1,0 +1,69 @@
+name: Build =M=
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-linux:
+    name: DSP tests + VST3 (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libgl-dev libfontconfig1-dev libfreetype-dev
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DM_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build
+      - name: Run DSP tests
+        run: ./build/M_Tests_artefacts/Release/M_Tests
+
+  macos:
+    name: macOS (AU, VST3, AAX)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (universal binary)
+        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+      - name: Build
+        run: cmake --build build --config Release --target M_Plugin_AU M_Plugin_VST3 M_Plugin_AAX -- -quiet
+      - name: Validate AU (auval)
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build/M_Plugin_artefacts/Release/AU/=M=.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aufx Mm6b Mxba
+      - name: Package
+        run: |
+          cd build/M_Plugin_artefacts/Release
+          ditto -c -k --keepParent "AU/=M=.component"  ../../../M-mac-AU.zip
+          ditto -c -k --keepParent "VST3/=M=.vst3"     ../../../M-mac-VST3.zip
+          ditto -c -k --keepParent "AAX/=M=.aaxplugin" ../../../M-mac-AAX-unsigned.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: M-macOS
+          path: M-mac-*.zip
+
+  windows:
+    name: Windows (VST3, AAX)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - name: Build
+        run: cmake --build build --config Release --target M_Plugin_VST3 M_Plugin_AAX
+      - name: Package
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "build/M_Plugin_artefacts/Release/VST3/=M=.vst3" -DestinationPath M-win-VST3.zip
+          Compress-Archive -Path "build/M_Plugin_artefacts/Release/AAX/=M=.aaxplugin" -DestinationPath M-win-AAX-unsigned.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: M-Windows
+          path: M-win-*.zip
