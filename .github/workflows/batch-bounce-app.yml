@@ -35,9 +35,11 @@ jobs:
         with: { python-version: "3.12" }
       - name: Build (macOS)
         if: runner.os == 'macOS'
+        env:
+          DMG_NAME: Batch-Bounce-${{ matrix.name }}
         run: |
           ./build_app.sh
-          cd dist && ditto -c -k --keepParent "Batch Bounce.app" "Batch-Bounce-${{ matrix.name }}.zip"
+          hdiutil verify "dist/Batch-Bounce-${{ matrix.name }}.dmg"
       - name: Build (Windows)
         if: runner.os == 'Windows'
         shell: cmd
@@ -49,4 +51,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Batch-Bounce-${{ matrix.name }}
-          path: Tools/pt-batch-bounce/dist/*.zip
+          path: |
+            Tools/pt-batch-bounce/dist/*.dmg
+            Tools/pt-batch-bounce/dist/*.zip
