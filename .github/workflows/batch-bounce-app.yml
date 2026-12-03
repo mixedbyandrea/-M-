@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-14,        name: macOS-AppleSilicon }
+          - { os: macos-15,        name: macOS-AppleSilicon }
           - { os: macos-15-intel,  name: macOS-Intel }
           - { os: windows-latest,  name: Windows }
     runs-on: ${{ matrix.os }}
@@ -41,9 +41,11 @@ jobs:
       - name: Build (Windows)
         if: runner.os == 'Windows'
         shell: cmd
-        run: |
-          call build_app.bat
-          cd dist && powershell Compress-Archive -Path "Batch Bounce.exe" -DestinationPath "Batch-Bounce-${{ matrix.name }}.zip"
+        run: call build_app.bat
+      - name: Zip (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -LiteralPath "dist/Batch Bounce.exe" -DestinationPath "dist/Batch-Bounce-${{ matrix.name }}.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: Batch-Bounce-${{ matrix.name }}
