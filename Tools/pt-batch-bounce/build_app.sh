@@ -1,9 +1,12 @@
 #!/bin/bash
 # Build "Batch Bounce.app" (macOS) or "Batch Bounce" (Linux) with PyInstaller.
-# Use a python.org Python 3.11+ (it includes Tk). Output goes to dist/.
+# Use a python.org Python 3.11-3.13 (it includes Tk). Output goes to dist/.
 set -euo pipefail
 cd "$(dirname "$0")"
-python3 -m venv .build-venv
+PY=python3
+for v in 3.13 3.12 3.11; do command -v python$v >/dev/null && { PY=python$v; break; }; done
+echo "Using $($PY --version)"
+$PY -m venv .build-venv
 . .build-venv/bin/activate
 pip install --upgrade pip py-ptsl pyinstaller
 pyinstaller --noconfirm --clean --windowed --name "Batch Bounce" \

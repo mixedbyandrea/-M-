@@ -70,7 +70,7 @@ The app is not signed. On macOS, the first time you open it, right-click it
 and choose **Open**. If macOS still refuses, run
 `xattr -dr com.apple.quarantine "/Applications/Batch Bounce.app"`.
 
-**Build it yourself:** install Python 3.11+ from python.org, which includes
+**Build it yourself:** install Python 3.11, 3.12 or 3.13 from python.org, which includes
 Tk, then run:
 
 ```bash
