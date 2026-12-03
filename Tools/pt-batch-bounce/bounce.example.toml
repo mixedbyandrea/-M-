@@ -1,0 +1,72 @@
+# pt_batch_bounce config -- copy, rename and edit for your session.
+# Track names accept exact names, globs (Vox*, BV ?) or regex ("re:^Gtr").
+
+[bounce]
+# "" = <session folder>/Bounced Files
+output_dir = ""
+# Tokens: {song} {version} {session} {format} {sr} {bits} {date} {time}
+name_template = "{song}_{version}_{date}"
+# What to bounce: type = "output" | "bus" | "physical" | "renderer"
+sources = [{ type = "output", name = "Out 1-2" }]
+offline = true          # offline (faster than real time) bounce
+restore_state = true    # put every mute/solo back when finished
+overwrite = false       # false = add _2, _3 ... if the file exists
+pause_between = 0.5     # seconds to let Pro Tools settle between bounces
+
+# ---- Output formats (every version is bounced in each, unless it lists its own)
+[format.wav]
+file_type = "wav"
+bit_depth = 24
+sample_rate = 0         # 0 = session rate
+channels = "interleaved"
+
+[format.mp3]
+file_type = "mp3"
+bit_depth = 16
+sample_rate = 44100
+suffix = "_MP3"
+
+# ---- Songs: one per selection memory location. Leave out [[song]] entirely
+# to bounce the current timeline selection, named after the session.
+[[song]]
+name = "My Song"
+marker = "BOUNCE"       # a *selection* memory location in the session
+
+# [[song]]
+# name = "Second Song"
+# start = "01:00:30:00"
+# end   = "01:04:10:00"
+# time_format = "timecode"   # timecode | samples | bars_beats | min_secs
+
+# ---- Versions: each starts from the mix as it is now, then applies changes.
+[[version]]
+name = "Main"
+
+[[version]]
+name = "Instrumental"
+mute = ["Lead Vox*", "BV*", "Vox VCA"]
+
+[[version]]
+name = "A Cappella"
+solo = ["Lead Vox*", "BV*", "Vox FX*"]
+
+[[version]]
+name = "TV"                 # instrumental + backing vocals
+mute = ["Lead Vox*"]
+
+[[version]]
+name = "Clean"
+mute = ["Lead Vox Explicit"]
+unmute = ["Lead Vox Clean"]
+formats = ["wav"]           # only bounce this one as WAV
+
+# ---- Stems: one solo bounce per entry (solo the stem buses or VCAs).
+[stems]
+enabled = true
+prefix = "STEM "
+formats = ["wav"]
+[stems.tracks]
+Drums  = ["Drums Bus"]
+Bass   = ["Bass Bus"]
+Music  = ["Gtr Bus", "Keys Bus", "Synth*"]
+Vocals = ["Vox Bus", "Vox FX*"]
