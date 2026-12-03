@@ -1,0 +1,50 @@
+name: Batch Bounce app
+
+on:
+  push:
+    paths: ["Tools/pt-batch-bounce/**", ".github/workflows/batch-bounce-app.yml"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Unit tests
+        working-directory: Tools/pt-batch-bounce
+        run: python -m unittest discover -s tests -v
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-14,        name: macOS-AppleSilicon }
+          - { os: macos-15-intel,  name: macOS-Intel }
+          - { os: windows-latest,  name: Windows }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: Tools/pt-batch-bounce
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          ./build_app.sh
+          cd dist && ditto -c -k --keepParent "Batch Bounce.app" "Batch-Bounce-${{ matrix.name }}.zip"
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call build_app.bat
+          cd dist && powershell Compress-Archive -Path "Batch Bounce.exe" -DestinationPath "Batch-Bounce-${{ matrix.name }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Batch-Bounce-${{ matrix.name }}
+          path: Tools/pt-batch-bounce/dist/*.zip

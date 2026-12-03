@@ -92,6 +92,7 @@ class Config:
     restore_state: bool = True
     overwrite: bool = False
     pause_between: float = 0.5
+    solo_safe: List[str] = field(default_factory=list)  # e.g. reverb returns
 
 
 def _as_list(v) -> List[str]:
@@ -116,6 +117,7 @@ def load_config(path: str) -> Config:
         restore_state=bool(g.get("restore_state", True)),
         overwrite=bool(g.get("overwrite", False)),
         pause_between=float(g.get("pause_between", 0.5)),
+        solo_safe=_as_list(g.get("solo_safe")),
     )
 
     for s in g.get("sources", [{"type": "output", "name": "Out 1-2"}]):
@@ -192,6 +194,7 @@ class TrackState:
     type_name: str
     muted: bool
     soloed: bool
+    solo_safe: bool = False
 
 
 def match_tracks(patterns: Iterable[str], tracks: List[TrackState],
@@ -292,7 +295,8 @@ class ProTools:
                 continue
             a = t.track_attributes
             out.append(TrackState(t.name, tname, bool(a.is_muted),
-                                  bool(a.is_soloed)))
+                                  bool(a.is_soloed),
+                                  bool(a.is_soloed_safe)))
         return out
 
     def memory_locations(self):
@@ -306,6 +310,10 @@ class ProTools:
     def set_solo(self, names: List[str], state: bool):
         if names:
             self.engine.set_track_solo_state(names, state)
+
+    def set_solo_safe(self, names: List[str], state: bool):
+        if names:
+            self.engine.set_track_solo_safe_state(names, state)
 
     # --- range --------------------------------------------------------
     def select_song(self, song: Song):
@@ -377,8 +385,11 @@ class ProTools:
 
 class Runner:
     def __init__(self, cfg: Config, pt: ProTools, dry_run=False,
-                 only: Optional[List[str]] = None, log=print):
+                 only: Optional[List[str]] = None, log=print,
+                 cancelled=lambda: False, progress=lambda done, total: None):
         self.cfg, self.pt, self.dry, self.log = cfg, pt, dry_run, log
+        self.cancelled, self.progress = cancelled, progress
+        self.written: List[str] = []   # full paths of bounced files
         self.only = [o.lower() for o in only] if only else None
         self.warnings: List[str] = []
         self.done: List[str] = []
@@ -456,9 +467,22 @@ class Runner:
         if self.dry:
             self.log("DRY RUN - nothing will be changed or bounced.\n")
 
+        total = sum(len(v.formats or cfg.formats) for v in versions) * len(songs)
+        count = 0
+        self.progress(0, total)
         failures = 0
+        safe_added: List[str] = []
+        if cfg.solo_safe:
+            safe_added = [n for n in match_tracks(cfg.solo_safe, tracks, self.warn)
+                          if not base[n].solo_safe]
+            if safe_added:
+                self.log(f"Solo safe on: {', '.join(safe_added)}")
+                if not self.dry:
+                    pt.set_solo_safe(safe_added, True)
         try:
             for song in songs:
+                if self.cancelled():
+                    raise KeyboardInterrupt
                 self.log(f"\n=== {song.name}")
                 if not self.dry:
                     sel = pt.select_song(song)
@@ -469,6 +493,8 @@ class Runner:
                     self.apply(mute, solo, current)
                     fmt_names = v.formats or list(cfg.formats)
                     for fn in fmt_names:
+                        if self.cancelled():
+                            raise KeyboardInterrupt
                         fmt = cfg.formats[fn]
                         rate = fmt.sample_rate or (
                             48000 if self.dry else pt.session_sample_rate())
@@ -485,20 +511,24 @@ class Runner:
                             ".aif" if fmt.file_type.startswith("aif") else ".wav")
                         name = self.unique(out_dir, name, ext)
                         self.log(f"    bounce -> {name}{ext}  ({fn})")
+                        count += 1
                         if self.dry:
+                            self.progress(count, total)
                             continue
                         t0 = time.time()
                         try:
                             pt.bounce(name, fmt, out_dir, cfg.sources,
                                       cfg.offline)
                             self.done.append(f"{name}{ext}")
+                            self.written.append(os.path.join(out_dir, name + ext))
                             self.log(f"       done in {time.time() - t0:.1f}s")
                         except Exception as e:
                             failures += 1
                             self.log(f"       FAILED: {e}")
+                        self.progress(count, total)
                         time.sleep(cfg.pause_between)
         except KeyboardInterrupt:
-            self.log("\nInterrupted.")
+            self.log("\nCancelled." if self.cancelled() else "\nInterrupted.")
             failures += 1
         except Exception as e:
             self.log(f"\nERROR: {e}")
@@ -508,6 +538,11 @@ class Runner:
                 self.log("\nRestoring original mute/solo state...")
                 self.apply({n: t.muted for n, t in base.items()},
                            {n: t.soloed for n, t in base.items()}, current)
+                if safe_added and not self.dry:
+                    try:
+                        pt.set_solo_safe(safe_added, False)
+                    except Exception as e:
+                        self.log(f"Could not clear solo safe: {e}")
             if not self.dry:
                 self.write_report(out_dir, session, now)
 

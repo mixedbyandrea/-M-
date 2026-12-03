@@ -12,6 +12,9 @@ offline = true          # offline (faster than real time) bounce
 restore_state = true    # put every mute/solo back when finished
 overwrite = false       # false = add _2, _3 ... if the file exists
 pause_between = 0.5     # seconds to let Pro Tools settle between bounces
+# Tracks made solo-safe for the run (e.g. reverb/delay returns) so they stay
+# audible in solo versions and stems. Restored afterwards.
+solo_safe = ["Verb*", "Delay*"]
 
 # ---- Output formats (every version is bounced in each, unless it lists its own)
 [format.wav]

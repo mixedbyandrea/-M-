@@ -1,57 +1,104 @@
-# pt_batch_bounce
+# Batch Bounce
 
-Batch-bounces mix versions and stems out of Pro Tools in one go: Main,
-Instrumental, A Cappella, TV, Clean, stems, in several formats, all named
-automatically. It is a standalone Python script. It talks to Pro Tools through
-Avid's own **Pro Tools Scripting SDK (PTSL)**, so it needs no SoundFlow,
-Keyboard Maestro or other macro host.
+Batch Bounce bounces every mix version and stem out of Pro Tools in one go:
+Main, Instrumental, A Cappella, TV, Clean, and stems such as Drums, Bass and
+Vocals, in several formats, all named automatically. It talks to Pro Tools
+directly through Avid's **Pro Tools Scripting SDK (PTSL)**, which is built into
+Pro Tools 2022.12 and later. It needs no SoundFlow, Keyboard Maestro or any
+other macro host.
 
-## Requirements
+There are two ways to use it:
 
-- Pro Tools **2022.12 or later** (2023.6 or later is best), running with the session open
-- Python 3.11+
-- `pip install py-ptsl`
+- **`bounce_app.py`** is a desktop app that walks you through each step.
+- **`pt_batch_bounce.py`** is a command-line version driven by a settings
+  file, for repeat jobs.
 
-## Usage
+## The app
+
+Open Pro Tools with your session loaded, then launch **Batch Bounce**. A
+"Connecting to Pro Tools…" window appears. If Pro Tools isn't reachable, a
+dialog offers **Try Again**, **Open demo session** or **Quit**. The app then
+has five steps:
+
+1. **Song**: bounce the current selection, or tick one or more memory
+   locations. Each location is bounced as its own song.
+2. **Versions**: choose your lead and backing vocal tracks, then tick the
+   versions you want:
+   - Main
+   - Instrumental
+   - A Cappella
+   - TV
+   - Lead Vocal Only
+   - No Backing Vocals
+
+   You can also add custom versions, such as "Clean" or "No Guitars", by
+   choosing which tracks they mute.
+3. **Stems**: tick the stem types to bounce:
+   - Drums, Percussion, Bass
+   - Guitars, Keys, Synths, Strings, Brass
+   - Lead Vocals, Backing Vocals, FX
+   - **+ Add stem type…** for your own
+
+   The app guesses each stem's tracks from the track names. Click
+   **Tracks…** on any stem to check or change them in a searchable dialog.
+   Buses and VCAs work too. Under **FX returns**, pick your reverb and delay
+   returns. They are made solo-safe during the bounce, so every stem keeps
+   its effects.
+4. **Format**: choose any of WAV, AIFF and MP3, plus bit depth, sample rate,
+   destination folder, file naming, the output or bus to bounce, and whether
+   to bounce offline.
+5. **Review**: see every file that will be made, then click **Bounce**.
+
+A progress window shows each bounce as it happens, and you can cancel. When it
+finishes, every mute, solo and solo-safe goes back to how it was, even after a
+cancel or an error. Then the app offers to open the folder.
+
+The app remembers your choices for each session in `~/.batch_bounce.json`.
+
+### Getting the app
+
+**Built for you on GitHub:** each push to this folder runs the workflow in
+`.github/workflows/batch-bounce-app.yml`. It builds these downloads, which you
+find under the repository's **Actions** tab, in the latest run's
+**Artifacts**:
+
+- `Batch-Bounce-macOS-AppleSilicon.zip`
+- `Batch-Bounce-macOS-Intel.zip`
+- `Batch-Bounce-Windows.zip`
+
+The app is not signed. On macOS, the first time you open it, right-click it
+and choose **Open**. If macOS still refuses, run
+`xattr -dr com.apple.quarantine "/Applications/Batch Bounce.app"`.
+
+**Build it yourself:** install Python 3.11+ from python.org, which includes
+Tk, then run:
 
 ```bash
-python3 pt_batch_bounce.py --list-tracks          # exact track names + mute/solo state
-python3 pt_batch_bounce.py --list-markers         # memory locations
+./build_app.sh          # macOS: makes dist/Batch Bounce.app
+build_app.bat           # Windows: makes dist\Batch Bounce.exe
+```
+
+**Run from source:** `pip install py-ptsl`, then `python3 bounce_app.py`.
+Add `--demo` to try it without Pro Tools.
+
+## Command-line version
+
+```bash
+python3 pt_batch_bounce.py --list-tracks
+python3 pt_batch_bounce.py --list-markers
 cp bounce.example.toml mysong.toml                # edit to match the session
 python3 pt_batch_bounce.py mysong.toml --dry-run  # print the plan, change nothing
-python3 pt_batch_bounce.py mysong.toml            # bounce everything
 python3 pt_batch_bounce.py mysong.toml --only "Main,Instrumental"
 ```
 
-## What it does
-
-For each song and each version, it:
-
-1. Resets every track to the mix's original mute/solo state, so versions never
-   leak into each other.
-2. Applies that version's `mute`, `unmute`, `solo` and `unsolo` lists. These
-   take exact names, globs (`BV*`) or regexes (`re:^Gtr`), and VCAs and
-   folders work too.
-3. Selects the song range: a selection memory location, explicit start/end
-   times, or the current selection.
-4. Bounces once for each format (WAV, AIFF or MP3, with any bit depth and
-   sample rate) to the chosen bus or output. It runs offline by default.
-5. Names the file from a template:
-   `{song} {version} {session} {format} {sr} {bits} {date} {time}`.
-   If a file already exists it adds `_2`, `_3` and so on.
-
-When it finishes, it restores every mute and solo, even after an error or
-Ctrl-C. It also writes a `*_bounce_log_*.txt` file next to the bounces.
-
-`[stems]` is a shortcut that turns each entry into a version that solos only
-those tracks.
+See `bounce.example.toml` for every option.
 
 ## Notes
 
-- Make the song range a **selection** memory location. A marker has no length.
-- A solo version solos exactly the listed tracks. Use solo-safe on the reverb
-  and FX returns that should stay audible, as you would by hand.
-- If your Pro Tools version rejects a command, update Pro Tools and py-ptsl.
-  Each PTSL command needs a minimum Pro Tools version.
+- Make each song range a **selection** memory location. A plain marker has no
+  length.
+- The bounce source must match the name in Pro Tools' Bounce Mix window
+  exactly, for example `Out 1-2` or a bus name.
+- While it bounces, keep your hands off Pro Tools.
 
-Tests (offline, using a fake Pro Tools): `python3 -m unittest discover -s tests`
+Tests: `python3 -m unittest discover -s tests`
